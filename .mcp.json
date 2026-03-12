@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "servicenow": {
+      "command": "node",
+      "args": [
+        "c:\\Users\\rivkae\\AppData\\Roaming\\Code\\User\\globalStorage\\kintosoft.sql-servicenow\\mcp-server\\mcp-servicenow.js"
+      ],
+      "env": {
+        "SN_SQL_CONFIG_FILE": "c:\\Users\\rivkae\\Downloads\\skudini (2)\\sn_auth.config",
+        "SN_TABLES_CACHE_PATH": "c:\\Users\\rivkae\\Downloads\\skudini (2)\\sn_tables.cache"
+      }
+    }
+  }
+}
