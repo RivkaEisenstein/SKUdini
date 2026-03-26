@@ -12,6 +12,88 @@ export default function App() {
   const [responseHtml, setResponseHtml] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const escapeHtml = (value: string) =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const normalizeErrors = (message: unknown): string[] => {
+    if (Array.isArray(message)) {
+      return message.flatMap((item) => normalizeErrors(item));
+    }
+
+    if (message && typeof message === 'object') {
+      return Object.entries(message).flatMap(([key, value]) => {
+        if (typeof value === 'string') {
+          return [`${key}: ${value}`];
+        }
+
+        if (Array.isArray(value)) {
+          return value.map((item) => `${key}: ${typeof item === 'string' ? item : JSON.stringify(item)}`);
+        }
+
+        return [`${key}: ${JSON.stringify(value)}`];
+      });
+    }
+
+    if (typeof message === 'string') {
+      const trimmed = message.trim();
+
+      try {
+        const parsed = JSON.parse(trimmed);
+        return normalizeErrors(parsed);
+      } catch {
+        // keep raw string handling below
+      }
+
+      return trimmed
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .map((line) => line.replace(/^"|"$/g, '').replace(/,$/, '').trim())
+        .filter(Boolean);
+    }
+
+    if (message == null) {
+      return ['Unknown error'];
+    }
+
+    return [String(message)];
+  };
+
+  const buildErrorHtml = (message: unknown) => {
+    const errors = normalizeErrors(message);
+    const content = errors.length === 1
+      ? `<div style="color: #b91c1c; margin-top: 4px; white-space: pre-wrap; line-height: 1.6; word-break: break-word;">${escapeHtml(errors[0])}</div>`
+      : `
+        <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+          ${errors.map((error) => `
+            <div style="padding: 10px 12px; background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; color: #b91c1c; line-height: 1.5; word-break: break-word;">
+              ${escapeHtml(error)}
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+    return `
+      <div style="padding: 18px; background: linear-gradient(180deg, #fff5f5 0%, #ffffff 100%); border-radius: 14px; font-family: system-ui, sans-serif; border: 1px solid #fecaca; box-shadow: 0 8px 24px rgba(220, 38, 38, 0.08);">
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px;">
+          <div style="width: 28px; height: 28px; border-radius: 9999px; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; flex-shrink: 0;">✕</div>
+          <div>
+            <div style="font-size: 13px; color: #991b1b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Upload failed</div>
+            <div style="font-size: 18px; color: #b91c1c; font-weight: 700;">Please review the following errors</div>
+          </div>
+        </div>
+        <div style="padding: 14px; background: #fff7f7; border: 1px solid #fee2e2; border-radius: 10px;">
+          <strong style="color: #c62828; display: block; margin-bottom: 4px;">Error details</strong>
+          ${content}
+        </div>
+      </div>
+    `;
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       setSelectedFile(e.target.files[0]);
@@ -51,6 +133,7 @@ export default function App() {
       
       // Make POST call to webhook
       const response = await fetch(
+        
         'https://n8n-dev.nice.com/webhook/67455fd4-f52d-42e1-a48b-9f52e6810b40',
         {
           method: 'POST',
@@ -67,7 +150,12 @@ export default function App() {
       console.log('jsonResponse', jsonResponse);
       
       let html = '';
-      if (jsonResponse.html) {
+      let hasResponseError = false;
+
+      if (jsonResponse.errors) {
+        hasResponseError = true;
+        html = buildErrorHtml(jsonResponse.errors);
+      } else if (jsonResponse.html) {
         try {
           // Extract text from HTML (remove <h2> and <pre> tags)
           const tempDiv = document.createElement('div');
@@ -92,35 +180,35 @@ export default function App() {
             
             if (responseStr) {
               const innerJson = JSON.parse(responseStr);
+
+              if (innerJson.errors || innerJson.error) {
+                hasResponseError = true;
+                html = buildErrorHtml(innerJson.errors || innerJson.error);
+              } else {
               
-              html = `
-                <div style="padding: 16px; background: #f5f5f5; border-radius: 8px; font-family: system-ui, sans-serif;">
-                  <div style="margin-bottom: 16px;">
-                    <strong style="font-size: 14px;">Status:</strong>
-                    <span style="color: ${innerJson.success ? '#4caf50' : '#d32f2f'}; font-weight: bold; font-size: 16px; margin-left: 8px;">
-                      ${innerJson.success ? '✓ Success' : '✗ Failed'}
-                    </span>
+                html = `
+                  <div style="padding: 16px; background: #f5f5f5; border-radius: 8px; font-family: system-ui, sans-serif;">
+                    <div style="margin-bottom: 16px;">
+                      <strong style="font-size: 14px;">Status:</strong>
+                      <span style="color: ${innerJson.success ? '#4caf50' : '#d32f2f'}; font-weight: bold; font-size: 16px; margin-left: 8px;">
+                        ${innerJson.success ? '✓ Success' : '✗ Failed'}
+                      </span>
+                    </div>
+                    ${innerJson.api_request_log_id ? `
+                      <div style="margin-bottom: 12px; padding: 8px; background: #e3f2fd; border-radius: 4px;">
+                        <strong style="color: #1565c0;">Request Log ID:</strong>
+                        <span style="margin-left: 8px; color: #0d47a1;">${escapeHtml(String(innerJson.api_request_log_id))}</span>
+                      </div>
+                    ` : ''}
+                    ${innerJson.data && Object.keys(innerJson.data).length > 0 ? `
+                      <div style="padding: 8px; background: #f5f5f5; border-radius: 4px;">
+                        <strong>Data:</strong>
+                        <pre style="background: #fff; padding: 8px; border-radius: 4px; margin-top: 8px; overflow-x: auto;">${escapeHtml(JSON.stringify(innerJson.data, null, 2))}</pre>
+                      </div>
+                    ` : ''}
                   </div>
-                  ${innerJson.error ? `
-                    <div style="margin-bottom: 12px; padding: 12px; background: #ffebee; border-left: 4px solid #d32f2f; border-radius: 4px;">
-                      <strong style="color: #c62828;">Error:</strong>
-                      <div style="color: #d32f2f; margin-top: 4px;">${innerJson.error.trim()}</div>
-                    </div>
-                  ` : ''}
-                  ${innerJson.api_request_log_id ? `
-                    <div style="margin-bottom: 12px; padding: 8px; background: #e3f2fd; border-radius: 4px;">
-                      <strong style="color: #1565c0;">Request Log ID:</strong>
-                      <span style="margin-left: 8px; color: #0d47a1;">${innerJson.api_request_log_id}</span>
-                    </div>
-                  ` : ''}
-                  ${innerJson.data && Object.keys(innerJson.data).length > 0 ? `
-                    <div style="padding: 8px; background: #f5f5f5; border-radius: 4px;">
-                      <strong>Data:</strong>
-                      <pre style="background: #fff; padding: 8px; border-radius: 4px; margin-top: 8px; overflow-x: auto;">${JSON.stringify(innerJson.data, null, 2)}</pre>
-                    </div>
-                  ` : ''}
-                </div>
-              `;
+                `;
+              }
             } else {
               throw new Error('Response data not found at expected path');
             }
@@ -128,12 +216,13 @@ export default function App() {
         } catch (parseError) {
           console.error('Parse error:', parseError);
           console.error('Full response:', jsonResponse);
-          html = `<div style="padding: 12px; background: #ffebee; border-radius: 8px; color: #c62828;">Error: ${parseError.message}</div>`;
+          hasResponseError = true;
+          html = buildErrorHtml(parseError instanceof Error ? parseError.message : 'Failed to parse response');
         }
       }
       
       setResponseHtml(html);
-      setSendSuccess(true);
+      setSendSuccess(!hasResponseError);
     } catch (err: any) {
       setSendError(err.message || "An error occurred while sending");
     } finally {
@@ -171,11 +260,7 @@ export default function App() {
       {/* Navigation / Logo */}
       <nav className="w-full p-8 flex justify-start items-center absolute top-0 left-0 z-50">
         <div className="flex items-center">
-          <div className="text-[2.5rem] font-black tracking-tight text-slate-800 flex items-center leading-none">
-            N
-            <span className="text-blue-500 text-[0.45em] relative -top-[0.4em] mx-[1px]">●</span>
-            CE
-          </div>
+          <img src="/nice-logo.svg" alt="NiCE" className="h-10" />
         </div>
       </nav>
 
@@ -344,7 +429,7 @@ export default function App() {
                         <div className="w-full mb-6 flex flex-col">
                           <div className="max-h-80 overflow-y-auto border border-slate-200 rounded-xl p-4 bg-slate-50">
                             <div 
-                              className="text-left text-sm prose prose-sm max-w-none"
+                              className="text-left text-sm max-w-none"
                               dangerouslySetInnerHTML={{ __html: responseHtml }}
                             />
                           </div>

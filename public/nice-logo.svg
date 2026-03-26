@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 90" width="220" height="90">
+  <!-- NiCE text: use dotless i (ı U+0131) so no default dot appears -->
+  <text
+    font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif"
+    font-weight="900"
+    font-size="72"
+    fill="#000000"
+    x="4"
+    y="78"
+    letter-spacing="-1"
+  >N&#x0131;CE</text>
+  <!-- Blue dot above the dotless i -->
+  <!-- N-width ~56px + 4 offset + half i-width ~11 = cx≈71; dot at top of ascender -->
+  <circle cx="71" cy="20" r="9" fill="#3D9BD4"/>
+</svg>
